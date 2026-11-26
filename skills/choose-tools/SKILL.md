@@ -27,7 +27,8 @@ MUST NOT invent a Visualizer card.
 | how is my team doing / who is in / late / missing | `show_team_board` | optional `date` |
 | show me the dashboard / charts / view | matching `view_*` | same args as the text tool |
 | check in / punch in | `check_in` | — |
-| check out / finish day | `check_out` | — |
+| check out / finish day | `show_today` then `check_out` | `task_updates` with `tasks[].id` as `name`, or `description` |
+| assign / give a task to a teammate | `assign_task` | `employeeName`, `description`, optional project/estimate |
 | plan / add tasks, no check-in | `add_tasks` | projects and tasks |
 
 `when` examples: `today`, `yesterday`, `this week`, `last week`, `this month`, `last month`, `August`, `1 September`, `18/08/2026`, `last 7 days`.

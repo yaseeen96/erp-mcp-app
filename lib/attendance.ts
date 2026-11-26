@@ -17,7 +17,8 @@ export type CarriedTaskUpdate = {
 };
 
 export type EodTaskUpdate = {
-  name: string;
+  /** Task Entry child-row name. Resolved from description when omitted. */
+  name?: string;
   status?: string;
   actual_time?: string;
   remarks?: string;
@@ -140,6 +141,18 @@ export function updateHalfDaySession(ctx: AttendanceCtx, session: string) {
 
 export function deleteCarriedTask(ctx: AttendanceCtx, name: string) {
   return callFrappeMethod<JsonRecord>(`${API}.delete_carried_task`, { name }, ctx);
+}
+
+export function assignTaskToEmployee(
+  ctx: AttendanceCtx,
+  args: {
+    assignee_employee: string;
+    description: string;
+    project_name?: string;
+    estimated_time?: string;
+  }
+) {
+  return callFrappeMethod<JsonRecord>(`${API}.assign_task_to_employee`, args, ctx);
 }
 
 export function validateWfhRequest(ctx: AttendanceCtx) {

@@ -83,6 +83,16 @@ const todayOutput = z.object({
     carried: z.number(),
   }),
   projectNames: z.array(z.string()),
+  tasks: z.array(
+    z.object({
+      id: z.string().describe("Task Entry id — pass as check_out task_updates[].name"),
+      description: z.string(),
+      status: z.string(),
+      project: z.string(),
+      actualTime: z.string(),
+      isCarried: z.boolean(),
+    })
+  ),
   chart: z.object({
     labels: z.array(z.string()),
     values: z.array(z.number()),
@@ -185,6 +195,7 @@ const managementOutput = z.object({
 });
 
 const historyTask = z.object({
+  id: z.string().optional().describe("Task Entry id when available"),
   description: z.string(),
   status: z.string(),
   project: z.string(),

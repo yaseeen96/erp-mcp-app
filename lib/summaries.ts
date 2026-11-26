@@ -36,10 +36,21 @@ export function employeeName(source: unknown): string {
 }
 
 export type HistoryTask = {
+  /** Task Entry child-row name (required for check_out task_updates). */
+  id?: string;
   description: string;
   status: string;
   project: string;
   actualTime: string;
+};
+
+export type TodayTask = {
+  id: string;
+  description: string;
+  status: string;
+  project: string;
+  actualTime: string;
+  isCarried: boolean;
 };
 
 /** Strip seconds from HH:MM:SS so voice can say "9:12". */
@@ -62,7 +73,8 @@ export function spokenTaskList(tasks: HistoryTask[]) {
   return `Tasks: ${tasks
     .map((task) => {
       const project = task.project.trim();
-      return `${task.description}${project ? ` on ${project}` : ""} (${task.status})`;
+      const id = task.id?.trim();
+      return `${task.description}${project ? ` on ${project}` : ""} (${task.status}${id ? `, id ${id}` : ""})`;
     })
     .join("; ")}.`;
 }
@@ -116,25 +128,42 @@ export function speakDayLine(day: {
   return `${label}: in ${login || "unknown"}, out ${logout || "not yet"}, ${hours}.${tasks}`;
 }
 
+export function todayTasksFromPage(page: JsonRecord): TodayTask[] {
+  return asArray(page.tasks).flatMap((row) => {
+    const task = asRecord(row);
+    if (!task) {
+      return [];
+    }
+    const id = stringValue(task.name).trim();
+    if (!id) {
+      return [];
+    }
+    return [
+      {
+        id,
+        description: stringValue(task.description, "Task").trim(),
+        status: stringValue(task.status, "Pending"),
+        project: stringValue(task.project_name).trim(),
+        actualTime: stringValue(task.actual_time).trim(),
+        isCarried: boolValue(task.is_carried),
+      },
+    ];
+  });
+}
+
 export function summarizeToday(page: JsonRecord) {
-  const tasks = asArray(page.tasks);
-  const done = tasks.filter((task) => asRecord(task)?.status === "Done").length;
-  const pending = tasks.filter((task) => {
-    const status = asRecord(task)?.status;
-    return status === "Pending" || status === "In Progress";
-  }).length;
-  const carried = tasks.filter((task) => boolValue(asRecord(task)?.is_carried)).length;
+  const taskRows = todayTasksFromPage(page);
+  const done = taskRows.filter((task) => task.status === "Done").length;
+  const pending = taskRows.filter(
+    (task) => task.status === "Pending" || task.status === "In Progress"
+  ).length;
+  const carried = taskRows.filter((task) => task.isCarried).length;
   const employee = employeeName(page.employee);
   const morningDone = boolValue(page.morning_done);
   const eodDone = boolValue(page.eod_done);
   const status = eodDone ? "checked out" : morningDone ? "checked in" : "not checked in";
   const projectNames = [
-    ...new Set(
-      tasks.flatMap((task) => {
-        const name = stringValue(asRecord(task)?.project_name).trim();
-        return name ? [name] : [];
-      })
-    ),
+    ...new Set(taskRows.map((task) => task.project.trim()).filter(Boolean)),
   ];
 
   const date = stringValue(page.date);
@@ -142,12 +171,23 @@ export function summarizeToday(page: JsonRecord) {
   const dateLabel = formatSpokenDate(date || calendar.today) || date || calendar.today;
   const login = spokenTime(stringValue(page.login_time));
   const loginBit = login ? ` In at ${login}.` : "";
-  const tasksBit = `${done} of ${tasks.length} tasks done.`;
+  const tasksBit = `${done} of ${taskRows.length} tasks done.`;
   const projectsBit = projectNames.length ? ` Projects: ${projectNames.join(", ")}.` : "";
   const leave = stringValue(page.leave_today);
   const leaveBit = leave ? ` Leave: ${leave}.` : "";
+  const taskListBit = taskRows.length
+    ? ` ${spokenTaskList(
+        taskRows.map((task) => ({
+          id: task.id,
+          description: task.description,
+          status: task.status,
+          project: task.project,
+          actualTime: task.actualTime,
+        }))
+      )}`
+    : "";
   return {
-    summary: `${dateLabel}. ${employee} is ${status}.${loginBit} ${tasksBit}${projectsBit}${leaveBit}`,
+    summary: `${dateLabel}. ${employee} is ${status}.${loginBit} ${tasksBit}${projectsBit}${leaveBit}${taskListBit}`,
     date,
     weekday: weekdayShort(date || calendar.today),
     calendar,
@@ -159,12 +199,14 @@ export function summarizeToday(page: JsonRecord) {
     leaveToday: stringValue(page.leave_today) || undefined,
     hasResetToday: boolValue(page.has_reset_today),
     taskCounts: {
-      total: tasks.length,
+      total: taskRows.length,
       done,
       pending,
       carried,
     },
     projectNames,
+    /** Task Entry ids — pass tasks[].id as check_out task_updates[].name */
+    tasks: taskRows,
     chart: {
       labels: ["Done", "Open", "Carried"],
       values: [done, pending, carried],
@@ -344,8 +386,10 @@ export function tasksFromDetail(detail: JsonRecord): HistoryTask[] {
     if (!task) {
       return [];
     }
+    const id = stringValue(task.name).trim();
     return [
       {
+        ...(id ? { id } : {}),
         description: stringValue(task.description, "Task"),
         status: stringValue(task.status, "Pending"),
         project: stringValue(task.project_name),

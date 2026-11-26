@@ -14,7 +14,7 @@ import { registerAttendanceWriteTools } from "./tools/attendance-write.js";
 const config = {
   name: "erp-mcp-app",
   title: "ST Attendance",
-  version: "1.6.0",
+  version: "1.6.1",
   description: "Per-user ERPNext attendance MCP App for ST Attendance Tracker",
   instructions: `# ST Attendance
 
@@ -33,7 +33,8 @@ CRITICAL: Default is voice-safe text. MUST NOT open a dashboard unless they aske
 | what did X work on / X this week | show_employee_day or show_employee_history once with when= |
 | show me the dashboard / charts / view | the matching view_* tool only |
 | check in / punch in | check_in |
-| check out / finish day | check_out |
+| check out / finish day | show_today then check_out (use tasks[].id or description) |
+| assign / give a task to a teammate | assign_task |
 | plan / add tasks, no punch | add_tasks |
 | export / PDF / Excel (me or a teammate) | export_history once with when=, format=, and employeeName if they named someone |
 | today / am I in | show_today |
@@ -51,7 +52,9 @@ CRITICAL: Default is voice-safe text. MUST NOT open a dashboard unless they aske
 - MUST NOT loop show_day or show_employee_day.
 - Voice and spoken facts → show_* / list_teammates / export_history. Visual UI → view_* only when they asked.
 - After export_history, MUST paste the download URL from content. Do not say the file cannot be delivered.
-- Destructive tools need confirm=true.`,
+- Destructive tools need confirm=true.
+- check_out needs Task Entry ids from show_today tasks[].id (or matching description). MUST NOT invent ids.
+- assign_task is for Team Leaders assigning to a direct report. MUST NOT use it for the signed-in user's own tasks.`,
   websiteUrl: env.erpnextUrl,
   favicon: "favicon.jpg",
   icons: [

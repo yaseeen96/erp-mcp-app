@@ -1,6 +1,8 @@
 import type { MCPServer } from "mcp-use";
 import { z } from "zod";
 import * as attendance from "../lib/attendance.js";
+import { resolveEmployee } from "../lib/employee-range.js";
+import { resolveEodTaskUpdates } from "../lib/eod-task-resolve.js";
 import { fail, ok } from "../lib/result.js";
 import { stringValue } from "../lib/summaries.js";
 import {
@@ -72,11 +74,19 @@ const carriedUpdate = z.object({
 });
 
 const eodUpdate = z.object({
-  name: z.string().describe("Task Entry name"),
+  name: z
+    .string()
+    .optional()
+    .describe(
+      "Task Entry id from show_today tasks[].id. Optional if description matches today's task uniquely."
+    ),
   status: z.enum(["Pending", "In Progress", "Done", "Dropped"]).optional(),
   actual_time: z.string().optional().describe("Time taken, e.g. 1h 15m"),
   remarks: z.string().optional(),
-  description: z.string().optional(),
+  description: z
+    .string()
+    .optional()
+    .describe("Task text from show_today. Used to resolve the Task Entry id when name is omitted."),
   carry_forward: z
     .boolean()
     .optional()
@@ -182,8 +192,10 @@ export function registerAttendanceWriteTools(server: MCPServer<FrappeUser> | MCP
         "Finish the day: lunch, task updates, and any extra projects/tasks.",
         [
           "CRITICAL: Call this when they say check out or finish the day.",
+          "IMPORTANT: Prefer show_today first. Pass task_updates with tasks[].id as name, or description — the server resolves Task Entry ids.",
           "MUST include extras already saved with add_tasks after check_in in this one call.",
           "MUST NOT also call add_tasks.",
+          "MUST NOT invent Task Entry ids. Use show_today tasks[].id or leave name empty and pass description.",
         ]
       ),
       inputSchema: z.object({
@@ -193,7 +205,11 @@ export function registerAttendanceWriteTools(server: MCPServer<FrappeUser> | MCP
           .string()
           .optional()
           .describe("Ignored in production; ERPNext uses the current time. Required only in tests."),
-        task_updates: z.array(eodUpdate).describe("Status and actual time for existing tasks"),
+        task_updates: z
+          .array(eodUpdate)
+          .describe(
+            "Status and actual time for existing tasks. Use show_today tasks[].id as name when available."
+          ),
         projects: z
           .array(projectGroup)
           .optional()
@@ -215,6 +231,10 @@ export function registerAttendanceWriteTools(server: MCPServer<FrappeUser> | MCP
       try {
         const attendanceCtx = ctx as AttendanceCtx;
         const page = await attendance.getPageState(attendanceCtx);
+        const resolved = resolveEodTaskUpdates(args.task_updates, page);
+        if ("error" in resolved) {
+          return fail(resolved.error);
+        }
         const date = attendanceDate(stringValue(page.date));
         const staged = listDrafts(attendanceCtx, date, "eod");
         const adhoc_tasks = mergePlannedTasks(staged, [
@@ -225,7 +245,7 @@ export function registerAttendanceWriteTools(server: MCPServer<FrappeUser> | MCP
           lunch_from: args.lunch_from,
           lunch_to: args.lunch_to,
           logout_time: args.logout_time ?? "",
-          task_updates: args.task_updates,
+          task_updates: resolved.updates,
           adhoc_tasks,
         });
         takeDrafts(attendanceCtx, date, "eod");
@@ -508,6 +528,75 @@ export function registerAttendanceWriteTools(server: MCPServer<FrappeUser> | MCP
     }
   );
 
+  const assignTask = server.tool(
+    {
+      name: "assign_task",
+      title: "Assign task to teammate",
+      description: usage(
+        "Assign an ad-hoc task to one of your teammates for today (Team Leader).",
+        [
+          "CRITICAL: Call this when they ask to assign / give a task to a teammate.",
+          "IMPORTANT: Use list_teammates if the name is unclear. Assignee must be on your team.",
+          "MUST NOT use this for your own tasks — that is add_tasks or check_in.",
+          "Adds a Pending Task Entry on their Daily Work Log stamped as assigned by you.",
+        ]
+      ),
+      inputSchema: z.object({
+        employeeName: z
+          .string()
+          .describe("Teammate name or Employee ID. Must report to you."),
+        description: z.string().describe("Task description"),
+        project_name: z.string().optional().describe("Optional project name"),
+        estimated_time: z.string().optional().describe("Estimate such as 1h 30m"),
+      }),
+      outputSchema: z.object({
+        success: z.boolean(),
+        employeeId: z.string().optional(),
+        employeeName: z.string().optional(),
+        taskId: z.string().optional(),
+        seriesId: z.string().optional(),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    },
+    async (args, ctx) => {
+      try {
+        const attendanceCtx = ctx as AttendanceCtx;
+        const person = await resolveEmployee(attendanceCtx, args.employeeName);
+        const description = args.description.trim();
+        if (!description) {
+          return fail("Task description cannot be empty.");
+        }
+        const result = await attendance.assignTaskToEmployee(attendanceCtx, {
+          assignee_employee: person.employeeId,
+          description,
+          project_name: args.project_name?.trim() || undefined,
+          estimated_time: args.estimated_time?.trim() || undefined,
+        });
+        const employeeName =
+          typeof result.employee_name === "string" && result.employee_name
+            ? result.employee_name
+            : person.name;
+        const taskId = typeof result.task_name === "string" ? result.task_name : undefined;
+        const seriesId = typeof result.series_id === "string" ? result.series_id : undefined;
+        const projectBit = args.project_name?.trim()
+          ? ` on ${args.project_name.trim()}`
+          : "";
+        return ok(
+          `Assigned "${description}"${projectBit} to ${employeeName} for today.`,
+          {
+            success: true,
+            employeeId: person.employeeId,
+            employeeName,
+            taskId,
+            seriesId,
+          }
+        );
+      } catch (error) {
+        return frappeFailure(error);
+      }
+    }
+  );
+
   return {
     checkIn,
     checkOut,
@@ -519,5 +608,6 @@ export function registerAttendanceWriteTools(server: MCPServer<FrappeUser> | MCP
     deleteAdditional,
     addTasks,
     deleteCarried,
+    assignTask,
   };
 }

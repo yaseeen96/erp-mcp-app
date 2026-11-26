@@ -34,6 +34,7 @@ Then run `/mcp` and sign in when Frappe asks.
 
 - Ask how the team is doing (`show_team_board`) or who is on your team (`list_teammates`)
 - Check in / check out with planned work (`check_in`, `check_out`)
+- Assign a task to a teammate (`assign_task` — Team Leaders)
 - Add tasks without punching in (`add_tasks`)
 - Open chart dashboards only when you ask to *see* the view (`view_*` tools)
 - Export history to PDF/Excel (`export_history`)
@@ -132,12 +133,13 @@ After deploy, set `MCP_PUBLIC_URL` to the public origin (**no** trailing slash).
 
 Resources: `resource://teammates`, `resource://projects`.
 
-Writes: `add_tasks`, `check_in`, `check_out`. Destructive tools require `confirm=true`.
+Writes: `add_tasks`, `check_in`, `check_out`, `assign_task` (TL → teammate). Destructive tools require `confirm=true`.
 
 ### Breaking changes
 
 - **1.5.0** — tool names became `snake_case`. Reconnect clients after upgrade.
 - **1.6.0** — `show_*` stays voice-safe (text only); use `view_*` for dashboards.
+- **1.6.1** — synced with Frappe app `st_attendance_tracker` `develop` (`726f75e`). `show_today` returns Task Entry `tasks[].id`; `check_out` resolves ids from description when omitted.
 
 ## Stack
 
