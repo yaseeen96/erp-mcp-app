@@ -129,17 +129,26 @@ After deploy, set `MCP_PUBLIC_URL` to the public origin (**no** trailing slash).
 | `show_projects` | `view_projects` |
 | `show_recurring` | `view_recurring` |
 | `show_additional_work` | `view_additional_work` |
+| `show_backlog` | — |
+| `show_announcements` | — |
+| `list_task_attachments` | — |
 | `export_history` | `view_export` |
 
 Resources: `resource://teammates`, `resource://projects`.
 
-Writes: `add_tasks`, `check_in`, `check_out`, `assign_task` (TL → teammate). Destructive tools require `confirm=true`.
+Writes: `add_tasks`, `check_in`, `check_out`, `save_checkout_draft`, `assign_task` (TL → teammate), backlog (`save_backlog_item`, `pull_backlog_to_today`, `move_task_to_backlog`, `push_backlog_to_teammate`), attachments (`attach_file_to_task`, `delete_task_attachment`). Destructive tools require `confirm=true`.
+
+Also: `show_backlog`, `list_task_attachments`, `download_task_attachment`, `show_announcements`, `mark_announcements_seen`.
+
+Not exposed: `get_credentials_by_telegram_id` (bot-only; returns API secrets).
 
 ### Breaking changes
 
 - **1.5.0** — tool names became `snake_case`. Reconnect clients after upgrade.
 - **1.6.0** — `show_*` stays voice-safe (text only); use `view_*` for dashboards.
 - **1.6.1** — synced with Frappe app `st_attendance_tracker` `develop` (`726f75e`). `show_today` returns Task Entry `tasks[].id`; `check_out` resolves ids from description when omitted.
+- **1.6.2** — late checkout aligned with web `/daily-checkin`: `show_today` uses the open prior-day work log (`isLateCheckout`, `actualToday`); `check_out` resolves against that day; `check_in` is blocked until late checkout is finished.
+- **1.7.0** — backlog, mid-day persist (`add_tasks` → `add_adhoc_tasks` when checked in), `save_checkout_draft`, task attachments, and What's New announcements.
 
 ## Stack
 

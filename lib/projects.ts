@@ -1,3 +1,4 @@
+import { getActivePageState } from "./active-page.js";
 import * as attendance from "./attendance.js";
 import { asArray, asRecord, boolValue, stringValue } from "./summaries.js";
 import { attendanceDate, listDrafts } from "./task-drafts.js";
@@ -128,7 +129,7 @@ export function summarizeProjects(
 
 export async function loadProjects(ctx: AttendanceCtx) {
   const [page, recurring, extra] = await Promise.all([
-    attendance.getPageState(ctx),
+    getActivePageState(ctx),
     attendance.getRecurringTasks(ctx),
     attendance.getAdditionalWork(ctx, 0),
   ]);

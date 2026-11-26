@@ -1,5 +1,6 @@
 import type { MCPServer } from "mcp-use";
 import { z } from "zod";
+import { getActivePageState } from "../lib/active-page.js";
 import * as attendance from "../lib/attendance.js";
 import { buildHistoryExcel, buildHistoryPdf } from "../lib/export-files.js";
 import { storeExportFile } from "../lib/export-store.js";
@@ -15,11 +16,14 @@ import { frappeFailure } from "../lib/tool-utils.js";
 import type { AttendanceCtx, FrappeUser } from "../lib/types.js";
 import {
   summarizeAdditional,
+  summarizeAnnouncements,
+  summarizeBacklog,
   summarizeDay,
   summarizeEmployeeDay,
   summarizeHistory,
   summarizeManagement,
   summarizeRecurring,
+  summarizeTaskAttachments,
   summarizeTeam,
   summarizeTeammates,
   stringValue,
@@ -66,7 +70,11 @@ const dateFilterFields = {
 
 const todayOutput = z.object({
   summary: z.string(),
-  date: z.string(),
+  date: z.string().describe("Active work-log date (yesterday when late checkout)"),
+  actualToday: z.string().describe("Calendar today Asia/Kolkata"),
+  isLateCheckout: z
+    .boolean()
+    .describe("True when finishing an open prior-day check-in before today's attendance"),
   weekday: z.string(),
   calendar: calendarOutput,
   employeeName: z.string(),
@@ -76,6 +84,8 @@ const todayOutput = z.object({
   loginTime: z.string(),
   leaveToday: z.string().optional(),
   hasResetToday: z.boolean(),
+  lunchFrom: z.string().optional(),
+  lunchTo: z.string().optional(),
   taskCounts: z.object({
     total: z.number(),
     done: z.number(),
@@ -396,7 +406,7 @@ const viewCsp = {
 };
 
 async function loadToday(ctx: AttendanceCtx) {
-  const page = await attendance.getPageState(ctx);
+  const page = await getActivePageState(ctx);
   const planned = plannedSnapshot(listDrafts(ctx, attendanceDate(stringValue(page.date))));
   const data = {
     ...summarizeToday(page),
@@ -681,9 +691,10 @@ export function registerAttendanceReadTools(server: MCPServer<FrappeUser> | MCPS
       name: "show_today",
       title: "Show today",
       description: usage(
-        "Today's attendance status in Asia/Kolkata, with weekday and this week's Monday–Sunday bounds.",
+        "Active attendance workspace in Asia/Kolkata (open late-checkout day when yesterday was left open).",
         [
           "CRITICAL: Call once when they ask about today or whether they are checked in.",
+          "If isLateCheckout, date is the open prior day — tell them to check_out that day before check_in today.",
           "MUST NOT add tasks or check in. This is read-only.",
           "MUST NOT also call get_today or show_projects.",
           TEXT_ONLY,
@@ -964,6 +975,129 @@ export function registerAttendanceReadTools(server: MCPServer<FrappeUser> | MCPS
         const rows = await attendance.getRecurringTasks(ctx as AttendanceCtx);
         const data = summarizeRecurring(rows);
         return ok(data.summary, data, { rows });
+      } catch (error) {
+        return frappeFailure(error);
+      }
+    }
+  );
+
+  const showBacklog = server.tool(
+    {
+      name: "show_backlog",
+      title: "Show backlog",
+      description: usage(
+        "Your Task Backlog — work saved for later, not on today's log.",
+        [
+          "CRITICAL: Call when they ask about backlog / parking lot / later tasks.",
+          "Use item ids with pull_backlog_to_today, save_backlog_item, or delete_backlog_item.",
+          TEXT_ONLY,
+        ]
+      ),
+      inputSchema: z.object({}),
+      outputSchema: z.object({
+        summary: z.string(),
+        count: z.number(),
+        stale: z.number(),
+        items: z.array(
+          z.object({
+            id: z.string(),
+            description: z.string(),
+            project: z.string(),
+            estimatedTime: z.string(),
+            remarks: z.string(),
+            assignedBy: z.string(),
+            ageDays: z.number(),
+            stale: z.boolean(),
+          })
+        ),
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+    },
+    async (_args, ctx) => {
+      try {
+        const rows = await attendance.getTaskBacklog(ctx as AttendanceCtx);
+        const data = summarizeBacklog(Array.isArray(rows) ? rows : []);
+        return ok(data.summary, data);
+      } catch (error) {
+        return frappeFailure(error);
+      }
+    }
+  );
+
+  const listTaskAttachments = server.tool(
+    {
+      name: "list_task_attachments",
+      title: "List task attachments",
+      description: usage("List files attached to a Task Entry.", [
+        "IMPORTANT: taskName is show_today tasks[].id (or a teammate day task id you can see).",
+        TEXT_ONLY,
+      ]),
+      inputSchema: z.object({
+        taskName: z.string().describe("Task Entry id"),
+      }),
+      outputSchema: z.object({
+        summary: z.string(),
+        taskName: z.string(),
+        count: z.number(),
+        files: z.array(
+          z.object({
+            fileName: z.string(),
+            fileUrl: z.string(),
+            displayName: z.string(),
+            isPrivate: z.boolean(),
+          })
+        ),
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+    },
+    async ({ taskName }, ctx) => {
+      try {
+        const rows = await attendance.getTaskAttachments(ctx as AttendanceCtx, taskName);
+        const data = summarizeTaskAttachments(taskName, Array.isArray(rows) ? rows : []);
+        return ok(data.summary, data);
+      } catch (error) {
+        return frappeFailure(error);
+      }
+    }
+  );
+
+  const showAnnouncements = server.tool(
+    {
+      name: "show_announcements",
+      title: "Show announcements",
+      description: usage(
+        "What's New announcements for your role (portal bell).",
+        [
+          "CRITICAL: Call when they ask what's new / announcements / updates.",
+          "After they have seen them, call mark_announcements_seen.",
+          TEXT_ONLY,
+        ]
+      ),
+      inputSchema: z.object({}),
+      outputSchema: z.object({
+        summary: z.string(),
+        unreadCount: z.number(),
+        count: z.number(),
+        items: z.array(
+          z.object({
+            id: z.string(),
+            title: z.string(),
+            description: z.string(),
+            category: z.string(),
+            link: z.string().optional(),
+            audience: z.string(),
+            publishDate: z.string(),
+            isNew: z.boolean(),
+          })
+        ),
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+    },
+    async (_args, ctx) => {
+      try {
+        const result = await attendance.getAnnouncements(ctx as AttendanceCtx);
+        const data = summarizeAnnouncements(result);
+        return ok(data.summary, data);
       } catch (error) {
         return frappeFailure(error);
       }
@@ -1501,6 +1635,9 @@ export function registerAttendanceReadTools(server: MCPServer<FrappeUser> | MCPS
     showEmployeeDay,
     showEmployeeHistory,
     showRecurring,
+    showBacklog,
+    listTaskAttachments,
+    showAnnouncements,
     showAdditionalWork,
     showProjects,
     viewToday,

@@ -1,5 +1,5 @@
 import { callFrappeMethod } from "./frappe-client.js";
-import { stringValue } from "./summaries.js";
+import { boolValue, stringValue } from "./summaries.js";
 import type { AttendanceCtx, JsonRecord, WorkLocation } from "./types.js";
 
 const DAY_NAMES = [
@@ -101,8 +101,27 @@ export async function resolveWorkLocationConfig(
 ): Promise<WorkLocationConfig> {
   const employee = asRecord(page.employee);
   const employeeName = stringValue(employee?.name);
+  const saved = stringValue(page.work_location) as WorkLocation | "";
   const date = stringValue(page.date);
-  const weekday = date ? new Date(`${date}T12:00:00`).getDay() : new Date().getDay();
+  const actualToday = stringValue(page.actual_today, date) || date;
+  const isLateCheckout =
+    boolValue(page.is_late_checkout) || Boolean(date && actualToday && date !== actualToday);
+
+  // Late checkout: location was chosen at check-in — do not re-evaluate today's rules.
+  if (isLateCheckout && boolValue(page.morning_done) && !boolValue(page.eod_done)) {
+    const value: WorkLocation =
+      saved === "WFH" || saved === "Remote" || saved === "Office" ? saved : "Office";
+    return {
+      value,
+      options: [value],
+      readonly: true,
+      note: `Late checkout for ${date}. Work location was set at check-in.`,
+    };
+  }
+
+  // WFH / hybrid rules follow calendar today (check-in day), not a backdated open log.
+  const ruleDate = actualToday || date;
+  const weekday = ruleDate ? new Date(`${ruleDate}T12:00:00`).getDay() : new Date().getDay();
   const weekdayNum = weekday === 0 ? 6 : weekday - 1;
   const workType = employeeName
     ? await readEmployeeWorkType(ctx, employeeName)

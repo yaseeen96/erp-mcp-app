@@ -161,16 +161,31 @@ export function summarizeToday(page: JsonRecord) {
   const employee = employeeName(page.employee);
   const morningDone = boolValue(page.morning_done);
   const eodDone = boolValue(page.eod_done);
-  const status = eodDone ? "checked out" : morningDone ? "checked in" : "not checked in";
+  const calendar = calendarContext();
+  const date = stringValue(page.date);
+  const actualToday = stringValue(page.actual_today, calendar.today) || calendar.today;
+  const isLateCheckout =
+    boolValue(page.is_late_checkout) || Boolean(date && actualToday && date !== actualToday);
+  const status = eodDone
+    ? "checked out"
+    : isLateCheckout && morningDone
+      ? "still checked in from a prior day (late checkout)"
+      : morningDone
+        ? "checked in"
+        : "not checked in";
   const projectNames = [
     ...new Set(taskRows.map((task) => task.project.trim()).filter(Boolean)),
   ];
 
-  const date = stringValue(page.date);
-  const calendar = calendarContext();
   const dateLabel = formatSpokenDate(date || calendar.today) || date || calendar.today;
+  const actualLabel =
+    formatSpokenDate(actualToday) || actualToday;
   const login = spokenTime(stringValue(page.login_time));
   const loginBit = login ? ` In at ${login}.` : "";
+  const lateBit =
+    isLateCheckout && morningDone && !eodDone
+      ? ` Late checkout for ${dateLabel}; calendar today is ${actualLabel}. Finish check_out for that open day before checking in today.`
+      : "";
   const tasksBit = `${done} of ${taskRows.length} tasks done.`;
   const projectsBit = projectNames.length ? ` Projects: ${projectNames.join(", ")}.` : "";
   const leave = stringValue(page.leave_today);
@@ -187,8 +202,10 @@ export function summarizeToday(page: JsonRecord) {
       )}`
     : "";
   return {
-    summary: `${dateLabel}. ${employee} is ${status}.${loginBit} ${tasksBit}${projectsBit}${leaveBit}${taskListBit}`,
+    summary: `${dateLabel}. ${employee} is ${status}.${loginBit}${lateBit} ${tasksBit}${projectsBit}${leaveBit}${taskListBit}`,
     date,
+    actualToday,
+    isLateCheckout,
     weekday: weekdayShort(date || calendar.today),
     calendar,
     employeeName: employee,
@@ -198,6 +215,8 @@ export function summarizeToday(page: JsonRecord) {
     loginTime: stringValue(page.login_time),
     leaveToday: stringValue(page.leave_today) || undefined,
     hasResetToday: boolValue(page.has_reset_today),
+    lunchFrom: stringValue(page.lunch_from) || undefined,
+    lunchTo: stringValue(page.lunch_to) || undefined,
     taskCounts: {
       total: taskRows.length,
       done,
@@ -491,6 +510,98 @@ export function summarizeRecurring(rows: unknown[]) {
       values: [active, templates.length - active],
     },
     rows: templates,
+  };
+}
+
+export function summarizeBacklog(rows: unknown[]) {
+  const items = rows.flatMap((row) => {
+    const record = asRecord(row);
+    if (!record) {
+      return [];
+    }
+    return [
+      {
+        id: stringValue(record.name),
+        description: stringValue(record.description, "Task"),
+        project: stringValue(record.project_name),
+        estimatedTime: stringValue(record.estimated_time),
+        remarks: stringValue(record.remarks),
+        assignedBy: stringValue(record.assigned_by_name, stringValue(record.assigned_by)),
+        ageDays: numberValue(record.age_days),
+        stale: boolValue(record.is_stale),
+      },
+    ];
+  });
+  const stale = items.filter((item) => item.stale).length;
+  const lines = items.map((item) => {
+    const project = item.project ? ` on ${item.project}` : "";
+    const age = item.ageDays ? `, ${item.ageDays}d` : "";
+    const staleBit = item.stale ? ", stale" : "";
+    return `${item.description}${project} (id ${item.id}${age}${staleBit})`;
+  });
+  return {
+    summary: items.length
+      ? `${items.length} backlog item${items.length === 1 ? "" : "s"}${stale ? `, ${stale} stale` : ""}. ${lines.join("; ")}.`
+      : "Backlog is empty.",
+    count: items.length,
+    stale,
+    items,
+  };
+}
+
+export function summarizeAnnouncements(result: JsonRecord) {
+  const items = asArray(result.items).flatMap((row) => {
+    const record = asRecord(row);
+    if (!record) {
+      return [];
+    }
+    return [
+      {
+        id: stringValue(record.name),
+        title: stringValue(record.title, "Update"),
+        description: stringValue(record.description),
+        category: stringValue(record.category),
+        link: stringValue(record.link) || undefined,
+        audience: stringValue(record.audience),
+        publishDate: stringValue(record.publish_date),
+        isNew: boolValue(record.is_new),
+      },
+    ];
+  });
+  const unread = numberValue(result.unread_count, items.filter((item) => item.isNew).length);
+  const titles = items.slice(0, 5).map((item) => `${item.isNew ? "NEW: " : ""}${item.title}`);
+  return {
+    summary: items.length
+      ? `${unread} unread of ${items.length} announcement${items.length === 1 ? "" : "s"}. ${titles.join("; ")}${items.length > 5 ? "…" : ""}.`
+      : "No announcements.",
+    unreadCount: unread,
+    count: items.length,
+    items,
+  };
+}
+
+export function summarizeTaskAttachments(taskName: string, rows: unknown[]) {
+  const files = rows.flatMap((row) => {
+    const record = asRecord(row);
+    if (!record) {
+      return [];
+    }
+    return [
+      {
+        fileName: stringValue(record.name),
+        fileUrl: stringValue(record.file_url),
+        displayName: stringValue(record.file_name, stringValue(record.name)),
+        isPrivate: boolValue(record.is_private),
+      },
+    ];
+  });
+  return {
+    summary: files.length
+      ? `${files.length} attachment${files.length === 1 ? "" : "s"} on task ${taskName}: ${files.map((f) => f.displayName).join(", ")}.`
+      : `No attachments on task ${taskName}.`,
+    taskName,
+    count: files.length,
+    files,
   };
 }
 

@@ -20,16 +20,22 @@ MUST NOT invent a Visualizer card.
 | export / PDF / Excel **and** a day, week, or month | `export_history` | `when=…`, `format=pdf` or `xlsx`, `employeeName` if a teammate |
 | show / see that one day (me) | `show_day` | `when=…` |
 | today / am I in | `show_today` | — |
+| late checkout / forgot to check out yesterday | `show_today` then `check_out` | use `date` / `tasks[].id` from show_today (`isLateCheckout`) |
 | my week / month / how many days I attended | `show_history` | `when=this week` or `when=August` |
 | teammate week / month / how many days X attended | `show_employee_history` | `employeeName`, `when=…` |
 | what did X work on / one teammate one day | `show_employee_day` | name, `when=…` |
 | who is on my team / teammate names | `list_teammates` | — |
 | how is my team doing / who is in / late / missing | `show_team_board` | optional `date` |
 | show me the dashboard / charts / view | matching `view_*` | same args as the text tool |
-| check in / punch in | `check_in` | — |
+| check in / punch in | `check_in` | only if `show_today` is not late-checkout |
 | check out / finish day | `show_today` then `check_out` | `task_updates` with `tasks[].id` as `name`, or `description` |
+| save checkout progress, don't finish | `save_checkout_draft` | task updates / lunch |
 | assign / give a task to a teammate | `assign_task` | `employeeName`, `description`, optional project/estimate |
-| plan / add tasks, no check-in | `add_tasks` | projects and tasks |
+| plan / add tasks, no check-in | `add_tasks` | projects and tasks (persists if already in) |
+| backlog / later | `show_backlog` | then `save_backlog_item` / `pull_backlog_to_today` / `move_task_to_backlog` |
+| park task for a teammate (not today) | `push_backlog_to_teammate` | `employeeName`, description |
+| task files / attachments | `list_task_attachments` | then attach / download / delete |
+| what's new / announcements | `show_announcements` | then `mark_announcements_seen` |
 
 `when` examples: `today`, `yesterday`, `this week`, `last week`, `this month`, `last month`, `August`, `1 September`, `18/08/2026`, `last 7 days`.
 

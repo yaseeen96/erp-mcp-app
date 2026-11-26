@@ -14,7 +14,7 @@ import { registerAttendanceWriteTools } from "./tools/attendance-write.js";
 const config = {
   name: "erp-mcp-app",
   title: "ST Attendance",
-  version: "1.6.1",
+  version: "1.7.0",
   description: "Per-user ERPNext attendance MCP App for ST Attendance Tracker",
   instructions: `# ST Attendance
 
@@ -32,10 +32,15 @@ CRITICAL: Default is voice-safe text. MUST NOT open a dashboard unless they aske
 | how is my team doing | show_team_board (text). view_team_board only if they asked to see the dashboard |
 | what did X work on / X this week | show_employee_day or show_employee_history once with when= |
 | show me the dashboard / charts / view | the matching view_* tool only |
-| check in / punch in | check_in |
-| check out / finish day | show_today then check_out (use tasks[].id or description) |
+| check in / punch in | check_in (only if show_today is not late-checkout) |
+| check out / finish day / forgot yesterday | show_today then check_out (use tasks[].id or description; honor isLateCheckout) |
 | assign / give a task to a teammate | assign_task |
-| plan / add tasks, no punch | add_tasks |
+| plan / add tasks, no punch | add_tasks (persists mid-day if already checked in) |
+| save checkout progress without finishing | save_checkout_draft |
+| backlog / park for later | show_backlog; save_backlog_item; pull_backlog_to_today; move_task_to_backlog |
+| push future work to teammate backlog | push_backlog_to_teammate |
+| task attachments | list_task_attachments; attach_file_to_task; download_task_attachment |
+| what's new / announcements | show_announcements then mark_announcements_seen |
 | export / PDF / Excel (me or a teammate) | export_history once with when=, format=, and employeeName if they named someone |
 | today / am I in | show_today |
 | my day / week / month | show_history once with when= |
@@ -54,7 +59,9 @@ CRITICAL: Default is voice-safe text. MUST NOT open a dashboard unless they aske
 - After export_history, MUST paste the download URL from content. Do not say the file cannot be delivered.
 - Destructive tools need confirm=true.
 - check_out needs Task Entry ids from show_today tasks[].id (or matching description). MUST NOT invent ids.
-- assign_task is for Team Leaders assigning to a direct report. MUST NOT use it for the signed-in user's own tasks.`,
+- If show_today.isLateCheckout, date is the open prior day — check_out that day before check_in today.
+- assign_task is for Team Leaders assigning to a direct report. MUST NOT use it for the signed-in user's own tasks.
+- After download_task_attachment or export_history, MUST paste the download URL from content.`,
   websiteUrl: env.erpnextUrl,
   favicon: "favicon.jpg",
   icons: [

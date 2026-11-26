@@ -158,3 +158,95 @@ export function assignTaskToEmployee(
 export function validateWfhRequest(ctx: AttendanceCtx) {
   return callFrappeMethod<JsonRecord>(`${API}.validate_wfh_request`, undefined, ctx);
 }
+
+export function getTaskBacklog(ctx: AttendanceCtx) {
+  return callFrappeMethod<unknown[]>(`${API}.get_task_backlog`, undefined, ctx);
+}
+
+export function saveBacklogItem(ctx: AttendanceCtx, args: JsonRecord) {
+  return callFrappeMethod<JsonRecord>(`${API}.save_backlog_item`, args, ctx);
+}
+
+export function deleteBacklogItem(ctx: AttendanceCtx, name: string) {
+  return callFrappeMethod<JsonRecord>(`${API}.delete_backlog_item`, { name }, ctx);
+}
+
+export function pullBacklogItemToToday(ctx: AttendanceCtx, name: string) {
+  return callFrappeMethod<JsonRecord>(`${API}.pull_backlog_item_to_today`, { name }, ctx);
+}
+
+export function moveTaskToBacklog(ctx: AttendanceCtx, name: string) {
+  return callFrappeMethod<JsonRecord>(`${API}.move_task_to_backlog`, { name }, ctx);
+}
+
+export function pushTaskToBacklog(
+  ctx: AttendanceCtx,
+  args: {
+    assignee_employee: string;
+    description: string;
+    project_name?: string;
+    estimated_time?: string;
+  }
+) {
+  return callFrappeMethod<JsonRecord>(`${API}.push_task_to_backlog`, args, ctx);
+}
+
+export function addAdhocTasks(
+  ctx: AttendanceCtx,
+  tasks: Array<{
+    description: string;
+    project_name?: string;
+    estimated_time?: string;
+    remarks?: string;
+    client_id?: string;
+  }>
+) {
+  return callFrappeMethod<JsonRecord>(`${API}.add_adhoc_tasks`, { tasks }, ctx);
+}
+
+export function autosaveEodProgress(
+  ctx: AttendanceCtx,
+  args: {
+    task_updates?: EodTaskUpdate[];
+    lunch_from?: string;
+    lunch_to?: string;
+  }
+) {
+  return callFrappeMethod<JsonRecord>(`${API}.autosave_eod_progress`, {
+    task_updates: args.task_updates ?? [],
+    lunch_from: args.lunch_from,
+    lunch_to: args.lunch_to,
+  }, ctx);
+}
+
+export function getTaskAttachments(ctx: AttendanceCtx, taskName: string) {
+  return callFrappeMethod<unknown[]>(`${API}.get_task_attachments`, { task_name: taskName }, ctx);
+}
+
+export function deleteTaskAttachment(
+  ctx: AttendanceCtx,
+  fileName: string,
+  taskName: string
+) {
+  return callFrappeMethod<JsonRecord>(
+    `${API}.delete_task_attachment`,
+    { file_name: fileName, task_name: taskName },
+    ctx
+  );
+}
+
+export function getAnnouncements(ctx: AttendanceCtx) {
+  return callFrappeMethod<JsonRecord>(
+    "st_attendance_tracker.announcements.get_announcements",
+    undefined,
+    ctx
+  );
+}
+
+export function markAnnouncementsSeen(ctx: AttendanceCtx) {
+  return callFrappeMethod<JsonRecord>(
+    "st_attendance_tracker.announcements.mark_announcements_seen",
+    undefined,
+    ctx
+  );
+}
