@@ -625,6 +625,53 @@ export function registerAttendanceWriteTools(server: MCPServer<FrappeUser> | MCP
     }
   );
 
+  const deleteCarriedProject = server.tool(
+    {
+      name: "delete_carried_project",
+      title: "Delete project tasks",
+      description: usage(
+        "Delete all Task Entries for one project on the active work-log date (dashboard project delete).",
+        [
+          "CRITICAL: Requires confirm=true.",
+          "IMPORTANT: Prefer show_today / show_projects for the project name and date.",
+        ]
+      ),
+      inputSchema: confirmSchema.extend({
+        project_name: z.string().describe("Project name on the work log"),
+        date: z
+          .string()
+          .optional()
+          .describe("YYYY-MM-DD. Defaults to the active check-in date from show_today."),
+      }),
+      outputSchema: z.object({ success: z.boolean(), date: z.string() }),
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    },
+    async (args, ctx) => {
+      try {
+        const attendanceCtx = ctx as AttendanceCtx;
+        const page = await getActivePageState(attendanceCtx);
+        const date =
+          args.date?.trim() ||
+          attendanceDate(stringValue(page.date)) ||
+          stringValue(page.date);
+        if (!date) {
+          return fail("Could not resolve the work-log date. Pass date=YYYY-MM-DD.");
+        }
+        await attendance.deleteCarriedProject(
+          attendanceCtx,
+          args.project_name.trim(),
+          date
+        );
+        return ok(
+          `Deleted tasks for project ${args.project_name.trim()} on ${date}.`,
+          { success: true, date }
+        );
+      } catch (error) {
+        return frappeFailure(error);
+      }
+    }
+  );
+
   const assignTask = server.tool(
     {
       name: "assign_task",
@@ -1062,6 +1109,7 @@ export function registerAttendanceWriteTools(server: MCPServer<FrappeUser> | MCP
     deleteAdditional,
     addTasks,
     deleteCarried,
+    deleteCarriedProject,
     assignTask,
     saveCheckoutDraft,
     saveBacklog,

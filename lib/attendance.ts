@@ -143,6 +143,17 @@ export function deleteCarriedTask(ctx: AttendanceCtx, name: string) {
   return callFrappeMethod<JsonRecord>(`${API}.delete_carried_task`, { name }, ctx);
 }
 
+export function deleteCarriedProject(
+  ctx: AttendanceCtx,
+  projectName: string,
+  taskDate: string
+) {
+  return callFrappeMethod<JsonRecord>(`${API}.delete_carried_project`, {
+    project_name: projectName,
+    task_date: taskDate,
+  }, ctx);
+}
+
 export function assignTaskToEmployee(
   ctx: AttendanceCtx,
   args: {

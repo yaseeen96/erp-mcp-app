@@ -4,7 +4,7 @@
   "engines": {
     "node": ">=22.22.2"
   },
-  "version": "1.7.1",
+  "version": "1.7.2",
   "description": "Per-user ERPNext ST Attendance MCP App — check-in, team board, and dashboards for Claude, ChatGPT, Cursor, and more",
   "author": "Standard Touch",
   "license": "MIT",
@@ -34,6 +34,7 @@
     "deploy": "mcp-use deploy",
     "typecheck": "mcp-use typecheck",
     "test": "tsx --test tests/**/*.test.ts",
+    "test:parity": "tsx --test tests/dashboard-parity.test.ts tests/frappe-failure.test.ts tests/eod-task-resolve.test.ts tests/late-checkout.test.ts",
     "check:oauth": "node scripts/check-oauth.mjs"
   },
   "dependencies": {
