@@ -581,19 +581,44 @@ export function registerAttendanceWriteTools(server: MCPServer<FrappeUser> | MCP
     {
       name: "delete_carried_task",
       title: "Delete carried task",
-      description: usage("Delete a carried Task Entry from today's log before EOD.", [
+      description: usage("Delete a Task Entry from the active work log before EOD.", [
         "CRITICAL: Requires confirm=true.",
+        "IMPORTANT: Prefer show_today tasks[].id as name. Description also works if unique.",
       ]),
       inputSchema: confirmSchema.extend({
-        name: z.string().describe("Task Entry name"),
+        name: z
+          .string()
+          .optional()
+          .describe("Task Entry id from show_today tasks[].id"),
+        description: z
+          .string()
+          .optional()
+          .describe("Task text from show_today — used when name is omitted or is the description"),
       }),
-      outputSchema: z.object({ success: z.boolean() }),
+      outputSchema: z.object({ success: z.boolean(), taskId: z.string().optional() }),
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     },
-    async ({ name }, ctx) => {
+    async (args, ctx) => {
       try {
-        await attendance.deleteCarriedTask(ctx as AttendanceCtx, name);
-        return ok(`Deleted carried task ${name}.`, { success: true });
+        const attendanceCtx = ctx as AttendanceCtx;
+        const page = await getActivePageState(attendanceCtx);
+        const hint = args.name?.trim() || args.description?.trim() || "";
+        if (!hint) {
+          return fail("Pass Task Entry id (show_today tasks[].id) or description.");
+        }
+        const resolved = resolveEodTaskUpdates(
+          [{ name: args.name?.trim() || undefined, description: args.description?.trim() || hint }],
+          page
+        );
+        if ("error" in resolved) {
+          return fail(resolved.error);
+        }
+        const taskId = resolved.updates[0]?.name;
+        if (!taskId) {
+          return fail("Could not resolve that task on today's work log.");
+        }
+        await attendance.deleteCarriedTask(attendanceCtx, taskId);
+        return ok(`Deleted task ${taskId}.`, { success: true, taskId });
       } catch (error) {
         return frappeFailure(error);
       }

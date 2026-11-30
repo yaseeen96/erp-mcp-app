@@ -149,6 +149,7 @@ Not exposed: `get_credentials_by_telegram_id` (bot-only; returns API secrets).
 - **1.6.1** — synced with Frappe app `st_attendance_tracker` `develop` (`726f75e`). `show_today` returns Task Entry `tasks[].id`; `check_out` resolves ids from description when omitted.
 - **1.6.2** — late checkout aligned with web `/daily-checkin`: `show_today` uses the open prior-day work log (`isLateCheckout`, `actualToday`); `check_out` resolves against that day; `check_in` is blocked until late checkout is finished.
 - **1.7.0** — backlog, mid-day persist (`add_tasks` → `add_adhoc_tasks` when checked in), `save_checkout_draft`, task attachments, and What's New announcements.
+- **1.7.1** — stop rewriting every Frappe 403 as a team-lead error (broke self `reset_checkin` / `delete_carried_task`); delete resolves Task Entry id from description.
 
 ## Stack
 
