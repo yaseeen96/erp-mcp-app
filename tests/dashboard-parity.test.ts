@@ -76,6 +76,7 @@ const DASHBOARD_FEATURES: Array<{
     tools: [
       "show_backlog",
       "save_backlog_item",
+      "save_backlog_items",
       "delete_backlog_item",
       "pull_backlog_to_today",
       "move_task_to_backlog",
@@ -84,6 +85,7 @@ const DASHBOARD_FEATURES: Array<{
     frappe: [
       "get_task_backlog",
       "save_backlog_item",
+      "save_backlog_items",
       "delete_backlog_item",
       "pull_backlog_item_to_today",
       "move_task_to_backlog",

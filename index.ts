@@ -14,7 +14,7 @@ import { registerAttendanceWriteTools } from "./tools/attendance-write.js";
 const config = {
   name: "erp-mcp-app",
   title: "ST Attendance",
-  version: "1.7.2",
+  version: "1.8.0",
   description: "Per-user ERPNext attendance MCP App for ST Attendance Tracker",
   instructions: `# ST Attendance
 

@@ -83,7 +83,8 @@ async function hasWfhRequest(ctx: AttendanceCtx): Promise<boolean> {
     const result = await callFrappeMethod<JsonRecord>(
       "st_attendance_tracker.api.validate_wfh_request",
       undefined,
-      ctx
+      ctx,
+      { preferGet: true }
     );
     return result.valid === true && stringValue(result.message).includes("WFH request");
   } catch {

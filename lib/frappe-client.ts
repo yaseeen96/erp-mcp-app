@@ -1,4 +1,5 @@
 import { env } from "./env.js";
+import { isWriteMethod } from "./erp-api-contract.js";
 import type { AttendanceCtx, JsonRecord } from "./types.js";
 
 export class FrappeRequestError extends Error {
@@ -75,6 +76,11 @@ function extractErrorMessage(body: unknown, fallback: string): string {
   if (typeof exception === "string" && exception.trim()) {
     if (exception.includes("AuthenticationError")) {
       return FRAPPE_BEARER_SETUP_HINT;
+    }
+    if (/has no attribute|Failed to get method/i.test(exception)) {
+      const match = exception.match(/st_attendance_tracker[.\w]+/);
+      const name = match?.[0] ?? "this API";
+      return `ERPNext app is missing ${name}. Deploy the latest st_attendance_tracker (develop) on the site, then retry.`;
     }
     const lastLine = exception.trim().split("\n").at(-1);
     return lastLine ?? exception;
@@ -157,34 +163,65 @@ function toMultipart(args: JsonRecord | undefined): FormData {
   return form;
 }
 
+export type CallFrappeOptions = {
+  /**
+   * Prefer GET for simple reads. Ignored for write / POST-only contract methods —
+   * those always multipart POST, matching portal frappe.call.
+   */
+  preferGet?: boolean;
+  /** @deprecated Use preferGet. Writes always POST. */
+  forcePost?: boolean;
+};
+
+/**
+ * Decide HTTP verb. Writes and POST-only APIs always POST.
+ * Reads may GET when preferGet and args are GET-safe.
+ */
+export function resolveFrappeHttpMethod(
+  method: string,
+  args: JsonRecord | undefined,
+  options?: CallFrappeOptions
+): "GET" | "POST" {
+  if (options?.forcePost || isWriteMethod(method)) {
+    return "POST";
+  }
+  if (options?.preferGet && canUseGet(args)) {
+    return "GET";
+  }
+  // Default POST — same as Desk/portal frappe.call; avoids GET "Not permitted".
+  return "POST";
+}
+
 export async function callFrappeMethod<T = unknown>(
   method: string,
   args: JsonRecord | undefined,
-  ctx: AttendanceCtx
+  ctx: AttendanceCtx,
+  options?: CallFrappeOptions
 ): Promise<T> {
   const auth = resolveFrappeAuth(ctx);
+  const http = resolveFrappeHttpMethod(method, args, options);
   const params = toFormBody(args);
   const query = params.toString();
-  // GET with no JSON/form body is the documented Frappe OAuth path.
-  // Multipart POST is Frappe's special case: verify_request ignores the body.
-  const response = canUseGet(args)
-    ? await fetch(`${env.erpnextUrl}/api/method/${method}${query ? `?${query}` : ""}`, {
-        method: "GET",
-        headers: {
-          Accept: "application/json",
-          ...auth,
-        },
-        signal: ctx.signal,
-      })
-    : await fetch(`${env.erpnextUrl}/api/method/${method}`, {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          ...auth,
-        },
-        body: toMultipart(args),
-        signal: ctx.signal,
-      });
+
+  const response =
+    http === "GET"
+      ? await fetch(`${env.erpnextUrl}/api/method/${method}${query ? `?${query}` : ""}`, {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            ...auth,
+          },
+          signal: ctx.signal,
+        })
+      : await fetch(`${env.erpnextUrl}/api/method/${method}`, {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            ...auth,
+          },
+          body: toMultipart(args ?? {}),
+          signal: ctx.signal,
+        });
   const body = await readBody(response);
   if (!response.ok) {
     throw new FrappeRequestError(

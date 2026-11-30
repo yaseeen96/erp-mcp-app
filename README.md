@@ -151,6 +151,8 @@ Not exposed: `get_credentials_by_telegram_id` (bot-only; returns API secrets).
 - **1.7.0** — backlog, mid-day persist (`add_tasks` → `add_adhoc_tasks` when checked in), `save_checkout_draft`, task attachments, and What's New announcements.
 - **1.7.1** — stop rewriting every Frappe 403 as a team-lead error (broke self `reset_checkin` / `delete_carried_task`); delete resolves Task Entry id from description.
 - **1.7.2** — `delete_carried_project`; dashboard-parity test suite covering all portal features.
+- **1.7.3** — `reset_checkin` / other no-arg writes force POST like the portal (GET was returning bare Frappe "Not permitted").
+- **1.8.0** — ERP API contract: all writes always POST (portal-safe); `save_backlog_items`; contract tests lock HTTP + coverage so GET/write mistakes cannot regress.
 
 ## Stack
 

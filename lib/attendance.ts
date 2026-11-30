@@ -3,6 +3,9 @@ import type { AttendanceCtx, JsonRecord } from "./types.js";
 
 const API = "st_attendance_tracker.api";
 
+/** Reads may use GET; writes always POST via erp-api-contract. */
+const READ = { preferGet: true } as const;
+
 export type PlannedTaskInput = {
   description: string;
   estimated_time?: string;
@@ -36,14 +39,20 @@ export type AdhocTaskInput = {
 };
 
 export function getPageState(ctx: AttendanceCtx) {
-  return callFrappeMethod<JsonRecord>(`${API}.get_page_state`, undefined, ctx);
+  return callFrappeMethod<JsonRecord>(`${API}.get_page_state`, undefined, ctx, READ);
+}
+
+/** Lean today-task preview used by the portal backlog column; show_today is preferred. */
+export function getTodayTaskSummary(ctx: AttendanceCtx) {
+  return callFrappeMethod<JsonRecord>(`${API}.get_today_task_summary`, undefined, ctx, READ);
 }
 
 export function getTeamDashboard(ctx: AttendanceCtx, date?: string) {
   return callFrappeMethod<JsonRecord>(
     `${API}.get_team_dashboard`,
     date ? { date } : undefined,
-    ctx
+    ctx,
+    READ
   );
 }
 
@@ -51,7 +60,8 @@ export function getManagementDashboard(ctx: AttendanceCtx, date?: string) {
   return callFrappeMethod<JsonRecord>(
     `${API}.get_management_dashboard`,
     date ? { date } : undefined,
-    ctx
+    ctx,
+    READ
   );
 }
 
@@ -63,20 +73,26 @@ export function getEmployeeTaskDetail(
   return callFrappeMethod<JsonRecord>(
     `${API}.get_employee_task_detail`,
     { employee_name: employeeName, ...(date ? { date } : {}) },
-    ctx
+    ctx,
+    READ
   );
 }
 
 export function getMyHistory(ctx: AttendanceCtx, page = 0) {
-  return callFrappeMethod<JsonRecord>(`${API}.get_my_history`, { page }, ctx);
+  return callFrappeMethod<JsonRecord>(`${API}.get_my_history`, { page }, ctx, READ);
 }
 
 export function getHistoryDayDetail(ctx: AttendanceCtx, date: string) {
-  return callFrappeMethod<JsonRecord>(`${API}.get_history_day_detail`, { date }, ctx);
+  return callFrappeMethod<JsonRecord>(
+    `${API}.get_history_day_detail`,
+    { date },
+    ctx,
+    READ
+  );
 }
 
 export function getRecurringTasks(ctx: AttendanceCtx) {
-  return callFrappeMethod<unknown[]>(`${API}.get_recurring_tasks`, undefined, ctx);
+  return callFrappeMethod<unknown[]>(`${API}.get_recurring_tasks`, undefined, ctx, READ);
 }
 
 export function saveRecurringTask(ctx: AttendanceCtx, args: JsonRecord) {
@@ -88,7 +104,7 @@ export function deleteRecurringTask(ctx: AttendanceCtx, name: string) {
 }
 
 export function getAdditionalWork(ctx: AttendanceCtx, page = 0) {
-  return callFrappeMethod<JsonRecord>(`${API}.get_additional_work`, { page }, ctx);
+  return callFrappeMethod<JsonRecord>(`${API}.get_additional_work`, { page }, ctx, READ);
 }
 
 export function saveAdditionalWork(ctx: AttendanceCtx, args: JsonRecord) {
@@ -132,7 +148,7 @@ export function submitEodLog(
 }
 
 export function resetMorningCheckin(ctx: AttendanceCtx) {
-  return callFrappeMethod<JsonRecord>(`${API}.reset_morning_checkin`, undefined, ctx);
+  return callFrappeMethod<JsonRecord>(`${API}.reset_morning_checkin`, {}, ctx);
 }
 
 export function updateHalfDaySession(ctx: AttendanceCtx, session: string) {
@@ -167,15 +183,27 @@ export function assignTaskToEmployee(
 }
 
 export function validateWfhRequest(ctx: AttendanceCtx) {
-  return callFrappeMethod<JsonRecord>(`${API}.validate_wfh_request`, undefined, ctx);
+  return callFrappeMethod<JsonRecord>(`${API}.validate_wfh_request`, undefined, ctx, READ);
 }
 
 export function getTaskBacklog(ctx: AttendanceCtx) {
-  return callFrappeMethod<unknown[]>(`${API}.get_task_backlog`, undefined, ctx);
+  return callFrappeMethod<unknown[]>(`${API}.get_task_backlog`, undefined, ctx, READ);
 }
 
 export function saveBacklogItem(ctx: AttendanceCtx, args: JsonRecord) {
   return callFrappeMethod<JsonRecord>(`${API}.save_backlog_item`, args, ctx);
+}
+
+export function saveBacklogItems(
+  ctx: AttendanceCtx,
+  items: Array<{
+    description: string;
+    project_name?: string;
+    estimated_time?: string;
+    client_id?: string;
+  }>
+) {
+  return callFrappeMethod<JsonRecord>(`${API}.save_backlog_items`, { items }, ctx);
 }
 
 export function deleteBacklogItem(ctx: AttendanceCtx, name: string) {
@@ -231,7 +259,12 @@ export function autosaveEodProgress(
 }
 
 export function getTaskAttachments(ctx: AttendanceCtx, taskName: string) {
-  return callFrappeMethod<unknown[]>(`${API}.get_task_attachments`, { task_name: taskName }, ctx);
+  return callFrappeMethod<unknown[]>(
+    `${API}.get_task_attachments`,
+    { task_name: taskName },
+    ctx,
+    READ
+  );
 }
 
 export function deleteTaskAttachment(
@@ -250,14 +283,15 @@ export function getAnnouncements(ctx: AttendanceCtx) {
   return callFrappeMethod<JsonRecord>(
     "st_attendance_tracker.announcements.get_announcements",
     undefined,
-    ctx
+    ctx,
+    READ
   );
 }
 
 export function markAnnouncementsSeen(ctx: AttendanceCtx) {
   return callFrappeMethod<JsonRecord>(
     "st_attendance_tracker.announcements.mark_announcements_seen",
-    undefined,
+    {},
     ctx
   );
 }

@@ -293,8 +293,12 @@ export function registerAttendanceWriteTools(server: MCPServer<FrappeUser> | MCP
       name: "reset_checkin",
       title: "Reset check-in",
       description: usage(
-        "Reset today's morning check-in before EOD. Deletes the ST Daily Checkin IN punch and unlocks the log.",
-        ["CRITICAL: Requires confirm=true. This cannot be undone from the MCP server."]
+        "Reset today's morning check-in before EOD (same as the portal Reset check-in button). Unlocks the log so they can check_in again.",
+        [
+          "CRITICAL: Requires confirm=true. This cannot be undone from the MCP server.",
+          "This does NOT set a new login time by itself. To check in at 10:00, reset then call check_in with login_time=10:00.",
+          "Any employee can reset their own open check-in — this is not an HR-only action.",
+        ]
       ),
       inputSchema: confirmSchema,
       outputSchema: z.object({ success: z.boolean() }),
@@ -799,6 +803,7 @@ export function registerAttendanceWriteTools(server: MCPServer<FrappeUser> | MCP
       title: "Save backlog item",
       description: usage("Create or update a Task Backlog Item for later (not today's log).", [
         "IMPORTANT: Use show_backlog first when editing. Pass name to update.",
+        "For several new items at once, prefer save_backlog_items.",
       ]),
       inputSchema: z.object({
         name: z.string().optional().describe("Existing backlog item id to update"),
@@ -821,6 +826,69 @@ export function registerAttendanceWriteTools(server: MCPServer<FrappeUser> | MCP
         });
         const name = typeof result.name === "string" ? result.name : undefined;
         return ok(`Saved backlog item${name ? ` ${name}` : ""}.`, { success: true, name });
+      } catch (error) {
+        return frappeFailure(error);
+      }
+    }
+  );
+
+  const saveBacklogBatch = server.tool(
+    {
+      name: "save_backlog_items",
+      title: "Save backlog items",
+      description: usage(
+        "Create several backlog items in one call (portal batch Save).",
+        ["Use when parking multiple future tasks at once."]
+      ),
+      inputSchema: z.object({
+        items: z
+          .array(
+            z.object({
+              description: z.string(),
+              project_name: z.string().optional(),
+              estimated_time: z.string().optional(),
+            })
+          )
+          .min(1),
+      }),
+      outputSchema: z.object({
+        success: z.boolean(),
+        count: z.number(),
+        created: z.array(z.object({ name: z.string().optional(), description: z.string().optional() })),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    },
+    async (args, ctx) => {
+      try {
+        const items = args.items
+          .map((item, index) => ({
+            client_id: `mcp-${index}`,
+            description: item.description.trim(),
+            project_name: item.project_name?.trim() || undefined,
+            estimated_time: item.estimated_time?.trim() || undefined,
+          }))
+          .filter((item) => item.description);
+        if (!items.length) {
+          return fail("Add at least one backlog item with a description.");
+        }
+        const result = await attendance.saveBacklogItems(ctx as AttendanceCtx, items);
+        const created = asArray(result.created).flatMap((row) => {
+          const record = asRecord(row);
+          if (!record) {
+            return [];
+          }
+          return [
+            {
+              name: stringValue(record.name) || undefined,
+              description: stringValue(record.description) || undefined,
+            },
+          ];
+        });
+        return ok(`Saved ${created.length || items.length} backlog item(s).`, {
+          success: true,
+          count: created.length || items.length,
+          created,
+        });
       } catch (error) {
         return frappeFailure(error);
       }
@@ -1113,6 +1181,7 @@ export function registerAttendanceWriteTools(server: MCPServer<FrappeUser> | MCP
     assignTask,
     saveCheckoutDraft,
     saveBacklog,
+    saveBacklogBatch,
     deleteBacklog,
     pullBacklog,
     moveToBacklog,

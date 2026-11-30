@@ -31,6 +31,12 @@ export function frappeFailure(error: unknown) {
   if (/access denied\.?\s*you are not a team leader/i.test(message)) {
     return fail("You are not a team lead, so you cannot open another person's attendance.");
   }
+  // Bare Frappe handler message — often HTTP method mismatch (GET vs POST), not HR.
+  if (/^not permitted\.?$/i.test(message.trim())) {
+    return fail(
+      "ERPNext returned Not permitted. For reset_checkin this is usually a transport issue (fixed: must POST like the portal), not missing HR role. Retry after MCP redeploy; if it persists, confirm the OAuth user matches the Employee who checked in."
+    );
+  }
   if (error instanceof FrappeAuthError || error instanceof FrappeRequestError) {
     return fail(error.message);
   }

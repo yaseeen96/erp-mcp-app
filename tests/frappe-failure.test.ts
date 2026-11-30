@@ -35,4 +35,13 @@ describe("frappeFailure", () => {
       assert.match(result.content[0].text, /Maaz does not report/);
     }
   });
+
+  test("bare Not permitted is not explained as HR-only", () => {
+    const result = frappeFailure(new FrappeRequestError("Not permitted", 403));
+    assert.equal(result.isError, true);
+    if (result.content[0]?.type === "text") {
+      assert.doesNotMatch(result.content[0].text, /HR Manager/i);
+      assert.match(result.content[0].text, /POST|portal|OAuth/i);
+    }
+  });
 });
